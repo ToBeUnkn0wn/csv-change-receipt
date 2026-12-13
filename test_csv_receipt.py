@@ -23,6 +23,27 @@ class ReceiptTest(unittest.TestCase):
         self.b.write_bytes((b if b is not None else a).encode("utf-8"))
         return compare(self.a, self.b, keys or ["id"], **kw)
 
+    def test_same_total_does_not_save_a_bad_join(self):
+        from examples.join_checks import AMOUNTS, INVOICES, EXAMPLE
+        values = dict(zip(INVOICES, AMOUNTS, strict=True))
+        def rows(keys):
+            return "id,cents\n" + "".join(f"{k},{values[k]}\n" for k in keys)
+        self.assertEqual(len(INVOICES), len(EXAMPLE))
+        self.assertEqual(sum(AMOUNTS), sum(values[k] for k in EXAMPLE))
+        with self.assertRaisesRegex(InvalidExport, "lines 2 and 3 have the same key"):
+            self.case(rows(INVOICES), rows(EXAMPLE))
+
+    def test_join_counts_agree_with_sqlite(self):
+        from examples.join_checks import experiment
+        self.assertEqual(experiment(), {
+            "ordered": (46656, 4332, 720, 3612),
+            "ignoring order": (462, 32, 1, 31),
+        })
+        self.assertEqual(experiment(cents=(1500,)*6)["ordered"],
+                         (46656, 46656, 720, 45936))
+        self.assertEqual(experiment("ABC", (-200, 0, 200))["ordered"],
+                         (27, 7, 6, 1))
+
     def test_sample(self):
         f = Path(__file__).parent / "examples"
         d = compare(f / "before.csv", f / "after.csv", ["invoice", "line"])
