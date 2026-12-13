@@ -1,0 +1,5 @@
+invoice,line,sku,qty,warehouse
+A104,1,0074,5,North
+A104,2,0008,4,North
+A105,1,0321,2,South
+A106,1,0935,1,West
