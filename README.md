@@ -92,6 +92,18 @@ python -m unittest -v
 
 The tests include a deterministic set of 120 shuffled comparisons. If you find an issue, please open it with invented rows and the expected result. Never paste real client exports. This project was developed with AI and tested against the included examples.
 
+## An experiment with six invoices
+
+Why stop on a repeated key? Imagine that invoices A through F are worth $10, $12, $14, $16, $18 and $20. Joining them to a lookup can give you A, A, C, D, F, F. You still have six rows worth $90. Two invoices disappeared and two are counted twice.
+
+Run [the experiment](examples/join_checks.py) with Python and SQLite to see how many lookup tables can hide that kind of error.
+
+```sh
+python examples/join_checks.py
+```
+
+Each of six lookup rows can reference any invoice. Of 46,656 ordered inputs, 4,332 preserve both the row count and the sum. Only 720 match every invoice exactly once. These figures describe this invented set of inputs. They do not estimate failure rates in real exports.
+
 ## Support
 
 If the check saved you time, [support the project on Ko-fi](https://ko-fi.com/0x0xhidden). The tool is free under the [MIT licence](LICENSE).
