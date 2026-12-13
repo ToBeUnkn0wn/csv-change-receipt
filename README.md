@@ -49,6 +49,7 @@ python csv_receipt.py before.csv after.csv --key record_id --fail-on-change
 | `--examples N` | Include up to N locations per kind of change, from 0 to 50. Default 3. |
 | `--show-headers` | Include the names of changed, added and removed columns. |
 | `--json` | Write a machine-readable receipt to standard output. |
+| `--evidence` | Include both SHA-256 file hashes, key column positions in order and comparison settings. |
 | `--fail-on-change` | Exit 1 if values, keys, column layout or the relative order of matched rows changed. |
 
 A completed comparison normally exits 0. Invalid input exits 2. The program opens both files for reading and writes its report to the terminal. If you redirect output, choose a new file.
@@ -61,11 +62,25 @@ A completed comparison normally exits 0. Invalid input exits 2. The program open
 - **Order** compares the keys common to both files. Inserting a new record does not by itself count as reordering.
 - **Keys** are compared as exact strings. A changed key becomes one removal and one addition. The command stops on a missing, repeated or whitespace-only key.
 
+## Repeat a check on the same files
+
+Use the optional evidence block when a teammate needs to confirm which exports you compared.
+
+```sh
+python csv_receipt.py examples/before.csv examples/after.csv --key invoice --key line --evidence --json
+```
+
+Keep the two inputs. For each file, compare the recorded digest with the SHA-256 of the original bytes. The reader hashes the bytes in the same pass it parses. A new export with different quoting, a byte order mark or different line endings can have a different digest even when all the parsed values match. A hash difference alone leaves `--fail-on-change` at zero.
+
+The ordered key pairs give the 1-based column numbers on each side. The first pair corresponds to the first `--key`. The `exact-text-v1` rule treats `01`, `1`, `1 ` and `null` as four distinct strings. Blank components and duplicate keys stop the comparison. The receipt records the tool version, delimiter, sample limit and header option. No timestamps or paths are included.
+
+**Keep evidence private when needed.** Someone who has a possible copy of an export can use the hash to confirm it. Leave `--evidence` off for a public example unless both files are public.
+
 ## Scope and privacy
 
 Use UTF-8 text with a header and one delimiter. A UTF-8 byte order mark is fine. The reader understands quoted commas, double quotes and embedded line breaks. It skips and counts empty physical records. It rejects duplicate headers and uneven rows. Values stay literal, including leading zeros, spelling and date formats. Quoting style and line endings between records are ignored.
 
-Both exports must fit in memory. Python’s CSV field size limit applies. Use this for structured data comparison. It is not a byte-for-byte file comparison.
+Both exports must fit in memory. Python’s CSV field size limit applies. The change counts cover parsed data and layout. Use the optional hashes to check file identity separately.
 
 The command makes no network calls. The default report contains counts and locations. It omits file paths, column names and cell contents. Counts and positions can still reveal information about your data. Check the receipt before sharing and keep the source files private.
 

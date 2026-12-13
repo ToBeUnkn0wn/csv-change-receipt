@@ -1,0 +1,2 @@
+# Keep the published example hashes stable in Windows checkouts.
+examples/*.csv text eol=lf

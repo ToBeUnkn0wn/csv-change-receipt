@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import io
 import json
 import random
@@ -53,6 +54,63 @@ class ReceiptTest(unittest.TestCase):
     def test_leading_zero_in_key_is_significant(self):
         d = self.case("id,x\n01,a\n", "id,x\n1,a\n")
         self.assertEqual((d["rows"]["removed"], d["rows"]["added"]), (1, 1))
+
+    def test_raw_hashes_can_differ_without_a_data_change(self):
+        a = '\ufeffid,value\r\n01,"café"\r\n'
+        b = "id,value\n01,café\n"
+        self.assertNotIn("evidence", self.case(a, b))
+        d = self.case(a, b, evidence=True)
+        self.assertFalse(d["different"])
+        for side, source in [("before", a), ("after", b)]:
+            digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
+            self.assertEqual(d["evidence"]["sha256"][side], digest)
+            self.assertIn(digest, readable(d))
+        self.assertNotEqual(*d["evidence"]["sha256"].values())
+
+    def test_evidence_names_no_fields_and_traces_reordered_keys(self):
+        a = "store;order_no;note\nY;01;alpha\nY;1;beta\nY;1 ;gamma\nY;null;delta\n"
+        b = "note;store;order_no\nalpha;Y;01\nbeta;Y;1\ngamma;Y;1 \ndelta;Y;null\n"
+        d = self.case(a,b,keys=["order_no","store"],sep=";",examples=0,evidence=True)
+        self.assertEqual(d["rows"]["unchanged"],4)
+        e = d["evidence"]
+        self.assertEqual(e["key_columns"],[{"before":2,"after":3},{"before":1,"after":2}])
+        self.assertEqual((e["delimiter"],e["examples"],e["key_rule"]),("semicolon",0,"exact-text-v1"))
+        for text in (readable(d),json.dumps(d)):
+            for marker in ("order_no","store","note","alpha","beta","gamma","delta"):
+                self.assertNotIn(marker,text)
+        self.assertIn("2 -> 3, 1 -> 2",readable(d))
+
+    def test_evidence_spans_buffers(self):
+        content = "id,x\r\n" + "".join(f'{i},"Δ\nZ"\r\n' for i in range(4900))
+        d = self.case(content,evidence=True)
+        self.assertEqual(d["evidence"]["sha256"]["before"],
+                         hashlib.sha256(content.encode()).hexdigest())
+        self.assertEqual(d["rows"]["unchanged"],4900)
+
+    def test_same_command_same_evidence_with_different_filenames(self):
+        content = "id,x\r01,aa\r1,bb\r"
+        self.case(content)
+        outputs = []
+        for path in (self.a,self.b):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = main([str(path),str(path),"--key","id","--json","--evidence","--fail-on-change"])
+            self.assertEqual(code,0)
+            outputs.append(out.getvalue())
+        self.assertEqual(*outputs)
+        self.assertEqual(json.loads(outputs[0])["rows"]["unchanged"],2)
+        self.assertNotIn(str(self.a.parent),outputs[0])
+
+    def test_unusable_key_does_not_emit_partial_hash(self):
+        self.a.write_bytes(b"id,x\n,blank\n")
+        self.b.write_bytes(b"id,x\nNA,one\n")
+        out,err = io.StringIO(),io.StringIO()
+        with redirect_stdout(out),redirect_stderr(err):
+            code = main([str(self.a),str(self.b),"--key","id","--evidence"])
+        self.assertEqual(code,2)
+        self.assertEqual(out.getvalue(),"")
+        self.assertIn("blank key",err.getvalue())
+        self.assertNotIn(hashlib.sha256(self.a.read_bytes()).hexdigest(),err.getvalue())
 
     def test_delimiters(self):
         for sep in (";", "|", "\t", ","):
