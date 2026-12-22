@@ -107,4 +107,3 @@ Each of six lookup rows can reference any invoice. Of 46,656 ordered inputs, 4,3
 ## Support
 
 If the check saved you time, [support the project on Ko-fi](https://ko-fi.com/0x0xhidden). The tool is free under the [MIT licence](LICENSE).
-
